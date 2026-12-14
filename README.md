@@ -81,6 +81,12 @@ both pick it up. That file is ignored by git, so a sound you downloaded stays on
 
 ## Codes from your phone's texts (Android)
 
+<p>
+  <img src="docs/screenshots/phone-main.png" alt="Phone app: status, latest code and linked inboxes (personal details blurred)" width="250">
+  <img src="docs/screenshots/phone-setup.png" alt="Phone app: pairing with the PC, background and WhatsApp steps" width="250">
+  <img src="docs/screenshots/phone-settings.png" alt="Phone app: copy, popup, sound and appearance settings" width="250">
+</p>
+
 1. In **Settings → Phone**, turn on **Codes from my phone's texts**. If Windows asks whether
    OTP Grabber may use the network, click **Allow**. Your home Wi-Fi should be set to **Private**
    (Settings → Network & internet → Wi-Fi → your network → Private network); on a Public network

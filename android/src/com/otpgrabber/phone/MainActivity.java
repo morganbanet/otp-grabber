@@ -378,7 +378,7 @@ public class MainActivity extends Activity {
 
         // Step 1
         LinearLayout s1 = step(page, "1", "Allow reading texts",
-                "Only new texts are checked as they arrive. Nothing is stored or sent anywhere but your PC.");
+                "Only new texts are checked as they arrive. Nothing is stored, and texts only go to your PC if you pair it.");
         smsState = text("", 13, MUTED, false);
         s1.addView(smsState);
         smsButton = button("Allow", true, v -> askForSms());
