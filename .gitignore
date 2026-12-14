@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+
+# Build output (install.ps1 / android/build_apk.py make these)
+build/
+dist/
+*.spec
+*.apk
+*.ico
+
+# Your own data: settings, saved test emails, a custom sound you downloaded
+config.json
+*.eml
+assets/notification.mp3
+
+# Signing keys and secrets, in case any land here
+*.jks
+*.keystore
+keystore-password.txt
+.env
+
+# Editors and tools
+.vscode/
+.idea/
+.claude/settings.local.json
