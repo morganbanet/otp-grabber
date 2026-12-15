@@ -99,7 +99,8 @@ say "Installing Python packages..."
 # --system-site-packages: use Ubuntu's python3-gi (for the top-bar icon) instead of building it.
 [[ -x "$VENV/bin/python" ]] || python3 -m venv --system-site-packages "$VENV"
 "$VENV/bin/python" -m pip install -q --disable-pip-version-check --upgrade pip
-"$VENV/bin/python" -m pip install -q --disable-pip-version-check -r "$APP/requirements.txt"
+# --ignore-installed: the app's own copies, not the system's (Ubuntu's Pillow can lack Tk support).
+"$VENV/bin/python" -m pip install -q --disable-pip-version-check --ignore-installed -r "$APP/requirements.txt"
 
 say "Adding it to the app menu..."
 mkdir -p "$(dirname "$ICON_FILE")" "$(dirname "$DESKTOP_FILE")"

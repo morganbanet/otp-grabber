@@ -29,11 +29,19 @@ except ImportError:
     qrcode = None
 
 try:
+    from PIL import Image, ImageDraw
+except ImportError:
+    Image = ImageDraw = None
+try:
+    from PIL import ImageTk  # Linux: missing from the system's Pillow unless python3-pil.imagetk is installed
+except ImportError:
+    ImageTk = None
+try:
     import pystray
-    from PIL import Image, ImageDraw, ImageTk
 except ImportError:  # the panel still works, just without a tray icon
     pystray = None
-    Image = ImageDraw = ImageTk = None
+if Image is None:
+    pystray = None  # the tray icon is drawn with Pillow
 
 # ------------------------------------------------------------------ look ---
 
