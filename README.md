@@ -68,7 +68,7 @@ Open it from the Start Menu. Only one copy runs: opening it again brings the win
 - **Notifications**: the popup on/off, which screen corner it appears in, how long it stays (2–30 s),
   and the sound with its volume.
 - **Behaviour**: copy automatically, keep the window on top, start with Windows.
-- **Appearance**: rounded or square corners.
+- **Appearance**: the Default dark theme or Cafe (light, creamy beige with espresso-brown text and a caramel accent), and rounded or square corners.
 
 Closing the window keeps it running in the **system tray**. Click the tray icon to bring the window
 back; right-click it to copy the latest code, pause, turn **Start with Windows** on or off, or quit.
@@ -116,7 +116,7 @@ Pairing with the PC is optional. When paired, the phone also gets every code the
 from your PC**) and sends its texts and WhatsApp codes to the PC. If the PC and phone watch the same inbox,
 you get each code once. While the app is watching anything, Android requires a small permanent "Watching
 your inbox" notification. The phone app has the same settings as the PC where they make sense: copy
-automatically, popup on/off and how long it stays, sound and volume, and rounded corners. (Where the
+automatically, popup on/off and how long it stays, sound and volume, the theme, and rounded corners. (Where the
 popup appears is up to Android.) The phone app needs Android 8 or newer.
 
 **WhatsApp codes (optional):** step 4 in the phone app turns on notification access for OTP Grabber.

@@ -35,14 +35,8 @@ import android.widget.Toast;
 
 /** One screen: allow texts, pair with the PC, keep running in the background, and a test button. */
 public class MainActivity extends Activity {
-    private static final int BG = Color.parseColor("#14161b");
-    private static final int CARD = Color.parseColor("#1d2027");
-    private static final int BORDER = Color.parseColor("#2a2e37");
-    private static final int FG = Color.parseColor("#e9ebef");
-    private static final int MUTED = Color.parseColor("#8a909b");
-    private static final int ACCENT = Color.parseColor("#3ddc97");
-    private static final int AMBER = Color.parseColor("#f0b44c");
-    private static final int RED = Color.parseColor("#ef6b6b");
+    // Set from the chosen theme in onCreate (see Themes), before the screen is built.
+    private static int BG, CARD, BORDER, FG, MUTED, HINT, ACCENT, AMBER, RED, BUTTON, TRACK, KNOB, KNOB_OFF;
     private static final int SMS_REQUEST = 1;
     private static final int NOTIFY_REQUEST = 2;
 
@@ -65,9 +59,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Themes.Palette palette = Themes.current(this);
+        applyTheme(palette);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        // Android 15 draws apps edge to edge and ignores the bar colours: the window background shows instead.
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG));
         setContentView(build());
+        lightSystemBars(palette.light);
         handlePairing(getIntent());
         askForNotifications(false);
     }
@@ -419,7 +418,7 @@ public class MainActivity extends Activity {
                         + "Or type the address shown there:");
         urlField = new EditText(this);
         urlField.setHint("http://192.168.1.20:8765/sms?key=\u2026");
-        urlField.setHintTextColor(Color.parseColor("#5b616c"));
+        urlField.setHintTextColor(HINT);
         urlField.setTextColor(FG);
         urlField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         urlField.setSingleLine(true);
@@ -496,6 +495,8 @@ public class MainActivity extends Activity {
 
         // Appearance
         box = section(page, "APPEARANCE");
+        themePicker(box);
+        divider(box);
         toggle(box, "Rounded corners", "Turn off for square corners everywhere", "rounded", true, on -> recreate());
 
         // Recent activity
@@ -561,7 +562,7 @@ public class MainActivity extends Activity {
                 main.postDelayed(() -> {
                     remove.setTag(null);
                     remove.setText("Remove");
-                    remove.setBackground(rounded(Color.parseColor("#2c3039"), 0, 8));
+                    remove.setBackground(rounded(BUTTON, 0, 8));
                 }, 3500);
             });
             row.addView(remove, smallParams(6));
@@ -591,7 +592,7 @@ public class MainActivity extends Activity {
     private EditText field(String hint, int inputType) {
         EditText e = new EditText(this);
         e.setHint(hint);
-        e.setHintTextColor(Color.parseColor("#5b616c"));
+        e.setHintTextColor(HINT);
         e.setTextColor(FG);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         e.setSingleLine(true);
@@ -688,8 +689,10 @@ public class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(form);
+        boolean light = Themes.current(this).light;
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this,
-                android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                light ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
+                        : android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(editing ? "Edit inbox" : "Add an inbox")
                 .setView(scroll)
                 .setNegativeButton("Cancel", null)
@@ -768,6 +771,71 @@ public class MainActivity extends Activity {
         return c;
     }
 
+    /** Dark status and navigation bar icons for a light theme, light ones for a dark theme. */
+    @SuppressWarnings("deprecation")
+    private void lightSystemBars(boolean light) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                int bars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(light ? bars : 0, bars);
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(light ? decor.getSystemUiVisibility() | flags
+                    : decor.getSystemUiVisibility() & ~flags);
+        }
+    }
+
+    private static void applyTheme(Themes.Palette p) {
+        BG = p.bg;
+        CARD = p.card;
+        BORDER = p.border;
+        FG = p.fg;
+        MUTED = p.muted;
+        HINT = p.hint;
+        ACCENT = p.accent;
+        AMBER = p.amber;
+        RED = p.red;
+        BUTTON = p.button;
+        TRACK = p.track;
+        KNOB = p.knob;
+        KNOB_OFF = p.knobOff;
+    }
+
+    /** "Theme  [Default] [Cafe]": the chosen one is highlighted; picking another redraws the screen. */
+    private void themePicker(LinearLayout box) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, dp(12));
+        LinearLayout words = column();
+        words.addView(text("Theme", 15, FG, false));
+        TextView h = text("Colours for this screen and your code popups", 12, MUTED, false);
+        h.setPadding(0, dp(2), dp(10), 0);
+        words.addView(h);
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String current = Themes.key(this);
+        for (int i = 0; i < Themes.KEYS.length; i++) {
+            String key = Themes.KEYS[i];
+            Button b = button(Themes.NAMES[i], key.equals(current), v -> {
+                if (!key.equals(Themes.key(this))) {
+                    Themes.set(this, key);
+                    recreate();
+                }
+            });
+            b.setMinHeight(dp(36));
+            b.setMinimumHeight(dp(36));
+            b.setPadding(dp(14), 0, dp(14), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            lp.leftMargin = dp(6);
+            row.addView(b, lp);
+        }
+        box.addView(row);
+    }
+
     private void divider(LinearLayout box) {
         View d = new View(this);
         d.setBackgroundColor(BORDER);
@@ -788,8 +856,8 @@ public class MainActivity extends Activity {
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Switch sw = new Switch(this);
         int[][] states = {{android.R.attr.state_checked}, {}};
-        sw.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, Color.parseColor("#9aa0aa")}));
-        sw.setTrackTintList(new ColorStateList(states, new int[]{ACCENT, Color.parseColor("#3a3f4a")}));
+        sw.setThumbTintList(new ColorStateList(states, new int[]{KNOB, KNOB_OFF}));
+        sw.setTrackTintList(new ColorStateList(states, new int[]{ACCENT, TRACK}));
         sw.setChecked(Forwarder.prefs(this).getBoolean(key, def));
         sw.setOnCheckedChangeListener((b, on) -> {
             Forwarder.prefs(this).edit().putBoolean(key, on).apply();
@@ -812,8 +880,8 @@ public class MainActivity extends Activity {
         bar.setMax(hi - lo);
         bar.setProgress(Math.max(0, Math.min(hi - lo, value - lo)));
         bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
-        bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.parseColor("#3a3f4a")));
+        bar.setThumbTintList(ColorStateList.valueOf(KNOB));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(TRACK));
         row.addView(bar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView label = text(value + unit, 13, FG, false);
         label.setGravity(Gravity.END);
@@ -896,7 +964,7 @@ public class MainActivity extends Activity {
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(primary ? BG : FG);
-        b.setBackground(rounded(primary ? ACCENT : Color.parseColor("#2c3039"), 0, 8));
+        b.setBackground(rounded(primary ? ACCENT : BUTTON, 0, 8));
         b.setPadding(dp(18), 0, dp(18), 0);
         b.setMinHeight(dp(42));
         b.setMinimumHeight(dp(42));

@@ -37,21 +37,57 @@ except ImportError:  # the panel still works, just without a tray icon
 
 # ------------------------------------------------------------------ look ---
 
-BG = "#14161b"
-CARD = "#1d2027"
-CARD_HI = "#252932"
-BORDER = "#2c313b"
-DIVIDER = "#2a2e37"
-TRACK = "#3a3f4a"
-FG = "#e9ebef"
-MUTED = "#8a909b"
-DIM = "#5a606b"
-ACCENT = "#3ddc97"
-ACCENT_DARK = "#0f2a20"
-AMBER = "#f5b942"
-RED = "#f26d6d"
+# Every colour the panel uses, per theme. Within a theme each colour is unique, so switching themes
+# can recolour the open windows by swapping one theme's value for the other's (see Panel.set_theme).
+THEMES = {
+    "default": {
+        "bg": "#14161b", "card": "#1d2027", "card_hi": "#252932", "border": "#2c313b",
+        "raised": "#2a2e37", "raised_hi": "#353a45", "rule": "#23262e",
+        "track": "#3a3f4a", "track_hi": "#4a505c",
+        "fg": "#e9ebef", "muted": "#8a909b", "dim": "#5a606b", "icon_off": "#6b717c",
+        "knob_on": "#ffffff", "knob_off": "#c9ccd3",
+        "accent": "#3ddc97", "accent_hover": "#62e8ae", "accent_ink": "#0f2a20",
+        "accent_off": "#1f3a2e", "accent_off_text": "#4f7d68", "accent_soft": "#173a2b",
+        "amber": "#f5b942", "amber_soft": "#3a3017", "stopped_soft": "#262a32",
+        "red": "#f26d6d", "red_soft": "#3d1f22", "red_hover": "#4d2529", "red_off": "#2a1c1e",
+        "red_off_text": "#7a4448",
+    },
+    # Light and creamy: beige and milk-foam backgrounds, espresso-brown text and a caramel accent.
+    "cafe": {
+        "bg": "#f3e9da", "card": "#fbf5ec", "card_hi": "#efe2cf", "border": "#dccab2",
+        "raised": "#eadbc6", "raised_hi": "#e0cdb4", "rule": "#e6d7c2",
+        "track": "#d2bfa6", "track_hi": "#bfa88b",
+        "fg": "#3b2a1f", "muted": "#7a6350", "dim": "#a08a75", "icon_off": "#a89480",
+        "knob_on": "#fffdf8", "knob_off": "#f7f0e5",
+        "accent": "#9c5f2a", "accent_hover": "#b06f35", "accent_ink": "#fffaf2",
+        "accent_off": "#e3cdb3", "accent_off_text": "#b39577", "accent_soft": "#f0dcc3",
+        "amber": "#b07d12", "amber_soft": "#f3e3bd", "stopped_soft": "#ece0cf",
+        "red": "#b4483a", "red_soft": "#f3d9d2", "red_hover": "#ecc8bf", "red_off": "#f2e4de",
+        "red_off_text": "#cf9a90",
+    },
+}
+THEME_NAMES = {"default": "Default", "cafe": "Cafe"}
+LIGHT_THEMES = {"cafe"}  # dark text on a light background: the title bar buttons follow it
+THEME = {"name": "default"}
 
-STATUS_COLORS = {"watching": ACCENT, "connecting": AMBER, "retrying": AMBER, "stopped": DIM, "error": RED}
+# The current theme's colours, as module globals (set by use_theme).
+BG = CARD = CARD_HI = BORDER = RAISED = RAISED_HI = RULE = TRACK = TRACK_HI = ""
+FG = MUTED = DIM = ICON_OFF = KNOB_ON = KNOB_OFF = ""
+ACCENT = ACCENT_HOVER = ACCENT_INK = ACCENT_OFF = ACCENT_OFF_TEXT = ACCENT_SOFT = ""
+AMBER = AMBER_SOFT = STOPPED_SOFT = RED = RED_SOFT = RED_HOVER = RED_OFF = RED_OFF_TEXT = ""
+STATUS_COLORS: dict[str, str] = {}
+
+
+def use_theme(name: str) -> None:
+    """Point the colour globals at a theme. Anything drawn after this uses it."""
+    name = name if name in THEMES else "default"
+    THEME["name"] = name
+    globals().update({key.upper(): value for key, value in THEMES[name].items()})
+    STATUS_COLORS.clear()
+    STATUS_COLORS.update(watching=ACCENT, connecting=AMBER, retrying=AMBER, stopped=DIM, error=RED)
+
+
+use_theme("default")
 STATUS_TEXT = {"watching": "Watching", "connecting": "Connecting…", "retrying": "Reconnecting…",
                "stopped": "Paused", "error": "Needs attention"}
 
@@ -66,6 +102,34 @@ CORNER_NAMES = {"top-left": "Top left", "top-right": "Top right",
 STYLE = {"rounded": True}
 _themed_widgets: "weakref.WeakSet" = weakref.WeakSet()
 _themed_windows: "weakref.WeakSet" = weakref.WeakSet()
+_title_bar_windows: "weakref.WeakSet" = weakref.WeakSet()
+
+# Colour options a plain tk widget can have; a theme change swaps each one it finds.
+_COLOR_OPTIONS = ("background", "foreground", "activebackground", "activeforeground", "highlightbackground",
+                  "highlightcolor", "insertbackground", "selectbackground", "selectforeground",
+                  "disabledforeground", "disabledbackground", "readonlybackground")
+
+
+def recolor(widget: tk.Misc, swap: dict[str, str]) -> None:
+    """Swap old theme colours for new ones on `widget`, its canvas drawings and everything inside it."""
+    for option in _COLOR_OPTIONS:
+        try:
+            new = swap.get(str(widget.cget(option)).lower())
+            if new:
+                widget.configure({option: new})
+        except tk.TclError:
+            pass  # this kind of widget has no such option
+    if isinstance(widget, tk.Canvas):
+        for item in widget.find_all():
+            for option in ("fill", "outline"):
+                try:
+                    new = swap.get(str(widget.itemcget(item, option)).lower())
+                    if new:
+                        widget.itemconfigure(item, {option: new})
+                except tk.TclError:
+                    pass
+    for child in widget.winfo_children():
+        recolor(child, swap)
 
 
 def radius(r: float) -> float:
@@ -214,8 +278,9 @@ def set_window_corners(window: tk.Misc) -> None:
 
 
 def dark_title_bar(window: tk.Misc) -> None:
-    """Make a window's title bar dark to match the app, and follow the corners setting."""
+    """Colour a window's title bar (and its buttons) to match the app, and follow the corners setting."""
     _themed_windows.add(window)
+    _title_bar_windows.add(window)
     if sys.platform != "win32":
         return
     try:
@@ -225,7 +290,7 @@ def dark_title_bar(window: tk.Misc) -> None:
             r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
             return b << 16 | g << 8 | r
 
-        _dwm_set(hwnd, 20, 1)                  # DWMWA_USE_IMMERSIVE_DARK_MODE
+        _dwm_set(hwnd, 20, 0 if THEME["name"] in LIGHT_THEMES else 1)  # DWMWA_USE_IMMERSIVE_DARK_MODE
         _dwm_set(hwnd, 35, colorref(BG))       # DWMWA_CAPTION_COLOR (Windows 11)
         _dwm_set(hwnd, 36, colorref(FG))       # DWMWA_TEXT_COLOR (Windows 11)
         _dwm_set(hwnd, 34, colorref(BG))       # DWMWA_BORDER_COLOR (Windows 11)
@@ -247,7 +312,7 @@ def make_icon_image(size: int = 64, active: bool = True):
     big = size * 4  # draw large and scale down for smooth edges
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    fill = ACCENT if active else "#6b717c"
+    fill = ACCENT if active else ICON_OFF
     d.rounded_rectangle((4, 4, big - 5, big - 5), radius=big // 4, fill=fill)
     r = big // 10
     cy = big // 2
@@ -285,14 +350,16 @@ def asset_path(name: str) -> str:
 class FlatButton(tk.Canvas):
     """A flat, hoverable button drawn on a canvas (tk.Button can't be styled on Windows)."""
 
-    STYLES = {
-        "primary": {"fill": ACCENT, "hover": "#62e8ae", "text": ACCENT_DARK, "off_fill": "#1f3a2e",
-                    "off_text": "#4f7d68", "bold": True},
-        "secondary": {"fill": "#2a2e37", "hover": "#353a45", "text": FG, "off_fill": "#23262e",
-                      "off_text": DIM, "bold": False},
-        "danger": {"fill": "#3d1f22", "hover": "#4d2529", "text": RED, "off_fill": "#2a1c1e",
-                   "off_text": "#7a4448", "bold": True},
-    }
+    @staticmethod
+    def styles() -> dict:
+        return {
+            "primary": {"fill": ACCENT, "hover": ACCENT_HOVER, "text": ACCENT_INK, "off_fill": ACCENT_OFF,
+                        "off_text": ACCENT_OFF_TEXT, "bold": True},
+            "secondary": {"fill": RAISED, "hover": RAISED_HI, "text": FG, "off_fill": RULE,
+                          "off_text": DIM, "bold": False},
+            "danger": {"fill": RED_SOFT, "hover": RED_HOVER, "text": RED, "off_fill": RED_OFF,
+                       "off_text": RED_OFF_TEXT, "bold": True},
+        }
 
     def __init__(self, parent, text, command, primary=False, small=False):
         super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
@@ -307,7 +374,7 @@ class FlatButton(tk.Canvas):
 
     def redraw(self):
         from tkinter import font
-        s = self.STYLES[self.variant]
+        s = self.styles()[self.variant]
         f = font.Font(family=UI_FONT, size=9 if self.small else 10, weight="bold" if s["bold"] else "normal")
         h = 28 if self.small else 36
         w = f.measure(self.text) + (24 if self.small else 36)
@@ -341,11 +408,11 @@ class FlatButton(tk.Canvas):
 class Card(tk.Canvas):
     """A panel with rounded corners. Put widgets in `.inner`. With fill_height it stretches."""
 
-    def __init__(self, parent, padx=18, pady=14, r=12, fill=CARD, fill_height=False):
+    def __init__(self, parent, padx=18, pady=14, r=12, fill_height=False):
         super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=40)
-        self.padx, self.pady, self.r, self.fill, self.fill_height = padx, pady, r, fill, fill_height
+        self.padx, self.pady, self.r, self.fill_height = padx, pady, r, fill_height
         self.size = None
-        self.inner = tk.Frame(self, bg=fill)
+        self.inner = tk.Frame(self, bg=CARD)
         self.window = self.create_window(padx, pady, window=self.inner, anchor="nw")
         _themed_widgets.add(self)
         self.bind("<Configure>", self._layout)
@@ -369,7 +436,7 @@ class Card(tk.Canvas):
             return
         w, h = self.size
         self.delete("bg")
-        round_rect(self, 0, 0, w - 1, h - 1, radius(self.r), fill=self.fill, outline="", tags="bg")
+        round_rect(self, 0, 0, w - 1, h - 1, radius(self.r), fill=CARD, outline="", tags="bg")
         self.tag_lower("bg")
 
 
@@ -405,7 +472,7 @@ class Toggle(tk.Frame):
         s.delete("all")
         round_rect(s, 1, 2, 37, 20, radius(9), fill=ACCENT if on else TRACK, outline="")
         x = 28 if on else 10
-        knob = "#ffffff" if on else "#c9ccd3"
+        knob = KNOB_ON if on else KNOB_OFF
         if STYLE["rounded"]:
             s.create_oval(x - 7, 4, x + 7, 18, fill=knob, outline="")
         else:
@@ -420,8 +487,10 @@ class Toggle(tk.Frame):
 class StatusPill(tk.Canvas):
     """A small badge: ● Watching. Clicking it runs `on_click`."""
 
-    STYLES = {"watching": ("#173a2b", ACCENT), "connecting": ("#3a3017", AMBER), "retrying": ("#3a3017", AMBER),
-              "stopped": ("#262a32", MUTED), "error": ("#3d1f22", RED)}
+    @staticmethod
+    def styles() -> dict:
+        return {"watching": (ACCENT_SOFT, ACCENT), "connecting": (AMBER_SOFT, AMBER), "retrying": (AMBER_SOFT, AMBER),
+                "stopped": (STOPPED_SOFT, MUTED), "error": (RED_SOFT, RED)}
 
     def __init__(self, parent, on_click=None):
         super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=26, width=90,
@@ -438,7 +507,8 @@ class StatusPill(tk.Canvas):
     def redraw(self):
         from tkinter import font
         kind, text = self.state
-        fill, color = self.STYLES.get(kind, self.STYLES["stopped"])
+        styles = self.styles()
+        fill, color = styles.get(kind, styles["stopped"])
         f = font.Font(family=UI_FONT, size=9, weight="bold")
         w = f.measure(text) + 36
         self.config(width=w)
@@ -475,7 +545,7 @@ class Slider(tk.Canvas):
         x = self.PAD + (w - 2 * self.PAD) * (self.value - self.lo) / (self.hi - self.lo)
         fill = ACCENT if self.enabled else DIM
         cap = "round" if STYLE["rounded"] else "butt"
-        self.create_line(self.PAD, y, w - self.PAD, y, fill="#353a45", width=4, capstyle=cap)
+        self.create_line(self.PAD, y, w - self.PAD, y, fill=RAISED_HI, width=4, capstyle=cap)
         self.create_line(self.PAD, y, x, y, fill=fill, width=4, capstyle=cap)
         knob = FG if self.enabled else MUTED
         if STYLE["rounded"]:
@@ -527,7 +597,7 @@ class ScrollBar(tk.Canvas):
             return
         h = self.winfo_height()
         y1, y2 = self.first * h, max(self.first * h + 24, self.last * h)
-        color = "#4a505c" if self.hover or self.grab is not None else TRACK
+        color = TRACK_HI if self.hover or self.grab is not None else TRACK
         round_rect(self, 1, y1, 7, y2, radius(3), fill=color, outline="")
 
     def _set_hover(self, on):
@@ -615,8 +685,8 @@ class CornerPicker(tk.Canvas):
     def redraw(self):
         self.delete("all")
         sw, sh = self.W - 2, self.H - 10
-        round_rect(self, 1, 1, sw, sh, radius(6), fill="#2a2e37", outline="")       # screen
-        self.create_rectangle(self.W / 2 - 12, sh + 3, self.W / 2 + 12, sh + 6, fill="#2a2e37", outline="")
+        round_rect(self, 1, 1, sw, sh, radius(6), fill=RAISED, outline="")       # screen
+        self.create_rectangle(self.W / 2 - 12, sh + 3, self.W / 2 + 12, sh + 6, fill=RAISED, outline="")
         bw, bh, inset = 30, 11, 7
         for corner in CORNERS:
             x = inset if corner.endswith("left") else sw - inset - bw
@@ -624,7 +694,7 @@ class CornerPicker(tk.Canvas):
             if corner == self.value:
                 fill = ACCENT
             elif corner == self.hover_corner:
-                fill = "#4a505c"
+                fill = TRACK_HI
             else:
                 fill = TRACK
             round_rect(self, x, y, x + bw, y + bh, radius(3), fill=fill, outline="")
@@ -862,6 +932,7 @@ class Panel:
 
         cfg = self.cfg
         STYLE["rounded"] = bool(cfg.get("rounded", True))
+        use_theme(cfg.get("theme", "default"))
         self.auto_copy = tk.BooleanVar(value=cfg.get("auto_copy", True))
         self.notify = tk.BooleanVar(value=cfg.get("notify", True))
         self.on_top = tk.BooleanVar(value=cfg.get("always_on_top", False))
@@ -965,7 +1036,7 @@ class Panel:
             label.bind("<Enter>", lambda e, k=key: self.current_page != k and self.tabs[k][0].config(fg=FG))
             label.bind("<Leave>", lambda e, k=key: self.current_page != k and self.tabs[k][0].config(fg=MUTED))
             self.tabs[key] = (label, line)
-        tk.Frame(self.root, bg="#23262e", height=1).pack(fill="x", padx=22, pady=(0, 14))
+        tk.Frame(self.root, bg=RULE, height=1).pack(fill="x", padx=22, pady=(0, 14))
         self.current_page = None
 
     def show_page(self, key: str):
@@ -993,7 +1064,7 @@ class Panel:
         self.age_label = tk.Label(head, text="", bg=CARD, fg=DIM, font=(UI_FONT, 8))
         self.age_label.pack(side="right")
 
-        self.code_label = tk.Label(box, text="––– –––", bg=CARD, fg="#3a3f4a", cursor="hand2",
+        self.code_label = tk.Label(box, text="––– –––", bg=CARD, fg=TRACK, cursor="hand2",
                                    font=(self.code_font, 36, "bold"), pady=4)
         self.code_label.pack(anchor="w")
         self.code_label.bind("<Button-1>", lambda e: self.copy_latest())
@@ -1053,7 +1124,7 @@ class Panel:
             return card.inner
 
         def divider(box):
-            tk.Frame(box, bg=DIVIDER, height=1).pack(fill="x")
+            tk.Frame(box, bg=RAISED, height=1).pack(fill="x")
 
         def toggle(box, text, var, command, hint):
             Toggle(box, text, var, command, hint).pack(fill="x", pady=6)
@@ -1121,6 +1192,20 @@ class Panel:
 
         # Appearance
         box = section("APPEARANCE")
+        row = tk.Frame(box, bg=CARD)
+        row.pack(fill="x", pady=8)
+        text_box = tk.Frame(row, bg=CARD)
+        text_box.pack(side="left", fill="x", expand=True)
+        tk.Label(text_box, text="Theme", bg=CARD, fg=FG, font=(UI_FONT, 10), anchor="w").pack(fill="x")
+        tk.Label(text_box, text="Colours for this window and the popups", bg=CARD, fg=DIM,
+                 font=(UI_FONT, 8), anchor="w").pack(fill="x")
+        self.theme_buttons = {}
+        for key in reversed(list(THEMES)):  # packed from the right
+            button = FlatButton(row, THEME_NAMES[key], lambda k=key: self.set_theme(k), small=True,
+                                primary=key == THEME["name"])
+            button.pack(side="right", padx=(6, 0))
+            self.theme_buttons[key] = button
+        divider(box)
         toggle(box, "Rounded corners", self.rounded, self._rounded_toggled,
                "Turn off for square corners everywhere")
 
@@ -1129,11 +1214,11 @@ class Panel:
         self._render_phone()
 
     def _build_phone(self, body):
-        tk.Frame(body, bg=DIVIDER, height=1).pack(fill="x")
+        tk.Frame(body, bg=RAISED, height=1).pack(fill="x")
         row = tk.Frame(body, bg=CARD)
         row.pack(fill="x", pady=(12, 6))
         # Dark-on-white so every phone camera can read it.
-        self.qr_label = tk.Label(row, bg="#ffffff", bd=0)
+        self.qr_label = tk.Label(row, bg="white", bd=0)
         self.qr_label.pack(side="left", anchor="n")
         info = tk.Frame(row, bg=CARD)
         info.pack(side="left", fill="both", expand=True, padx=(14, 0))
@@ -1185,7 +1270,8 @@ class Panel:
         qr = qrcode.QRCode(box_size=1, border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
         qr.add_data(url)
         qr.make(fit=True)
-        img = qr.make_image(fill_color=BG, back_color="white").get_image().convert("RGB")
+        ink = FG if THEME["name"] in LIGHT_THEMES else BG  # always the theme's darkest colour
+        img = qr.make_image(fill_color=ink, back_color="white").get_image().convert("RGB")
         scale = max(2, 140 // img.width)
         return ImageTk.PhotoImage(img.resize((img.width * scale, img.height * scale), Image.Resampling.NEAREST))
 
@@ -1274,7 +1360,7 @@ class Panel:
                      anchor="w").pack(fill="x", pady=(10, 2))
         for i, account in enumerate(self.accounts):
             if i:
-                tk.Frame(box, bg=DIVIDER, height=1).pack(fill="x")
+                tk.Frame(box, bg=RAISED, height=1).pack(fill="x")
             email = account["email"]
             kind, message = self._account_state(email)
             row = tk.Frame(box, bg=CARD)
@@ -1301,7 +1387,7 @@ class Panel:
             remove.pack(side="right")
             FlatButton(row, "Edit", lambda a=account: self.open_account(a), small=True).pack(side="right", padx=(0, 6))
 
-        tk.Frame(box, bg=DIVIDER, height=1).pack(fill="x", pady=(2, 0))
+        tk.Frame(box, bg=RAISED, height=1).pack(fill="x", pady=(2, 0))
         add = tk.Frame(box, bg=CARD)
         add.pack(fill="x", pady=10)
         FlatButton(add, "+  Add inbox" if self.accounts else "+  Link an inbox", lambda: self.open_account(),
@@ -1385,6 +1471,36 @@ class Panel:
         self._render_accounts()
         self._save_prefs()
 
+    def set_theme(self, name: str):
+        """Switch themes on the spot: recolour every open window and redraw the custom widgets."""
+        if name not in THEMES or name == THEME["name"]:
+            return
+        old, new = THEMES[THEME["name"]], THEMES[name]
+        swap = {old[key].lower(): new[key] for key in old}
+        use_theme(name)
+        recolor(self.root, swap)               # the panel, the popup and any open dialog
+        for widget in list(_themed_widgets):   # canvases that draw themselves from the colour globals
+            try:
+                widget.redraw()
+            except tk.TclError:
+                pass
+        for window in list(_title_bar_windows):
+            try:
+                dark_title_bar(window)
+            except tk.TclError:
+                pass
+        self._style_tree()
+        self.tree.tag_configure("old", foreground=DIM)
+        if ImageTk:
+            self._icon_photo = ImageTk.PhotoImage(make_icon_image(64))
+            self.root.iconphoto(True, self._icon_photo)
+        self._qr_url = None                    # the QR code is drawn in the background colour
+        for key, button in self.theme_buttons.items():
+            button.set_primary(key == name)
+        self._status_changed()                 # tray icon, status badge and account rows
+        self._render_phone()
+        self._save_prefs()
+
     def _startup_toggled(self):
         try:
             set_startup(self.startup_var.get())
@@ -1401,7 +1517,8 @@ class Panel:
         self.cfg.update(auto_copy=self.auto_copy.get(), notify=self.notify.get(),
                         always_on_top=self.on_top.get(), sound=self.sound_on.get(), volume=self.volume,
                         rounded=self.rounded.get(), toast_corner=self.toast.corner,
-                        toast_seconds=self.toast_seconds, phone_enabled=self.phone_on.get())
+                        toast_seconds=self.toast_seconds, phone_enabled=self.phone_on.get(),
+                        theme=THEME["name"])
         try:
             core.save_config(self.cfg)
         except OSError:

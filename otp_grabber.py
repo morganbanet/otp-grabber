@@ -87,6 +87,7 @@ DEFAULTS = {
     "auto_copy": True,
     "always_on_top": False,
     "rounded": True,
+    "theme": "default",        # "default" or "cafe"
     "toast_corner": "top-left",
     "toast_seconds": 5,
     "phone_enabled": False,

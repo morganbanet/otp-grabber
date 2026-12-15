@@ -128,7 +128,7 @@ final class Codes {
         String sub = from + (detail == null || detail.isEmpty() || detail.equals(from) ? "" : "  ·  " + detail);
         Notification.Builder b = builder(c, CHANNEL_CODES)
                 .setSmallIcon(R.mipmap.ic_launcher_foreground)
-                .setColor(0xff3ddc97)
+                .setColor(Themes.current(c).accent)
                 .setContentTitle(group(code))
                 .setContentText((copied ? "Copied  ·  " : "") + sub)
                 .setContentIntent(copy)
