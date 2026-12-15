@@ -25,7 +25,7 @@ public class SmsReceiver extends BroadcastReceiver {
         final Context app = context.getApplicationContext();
         // Handle the code on this phone straight away (works without the PC)...
         String code = Extract.findCode(text);
-        if (code != null) Codes.deliver(app, code, from, "Text message");
+        if (code != null) Codes.deliver(app, code, from, "Text message", "sms", null);
         // ...and pass the text on to the PC too, if paired.
         final String url = Forwarder.url(app);
         if (url.isEmpty()) {

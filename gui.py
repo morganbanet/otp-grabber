@@ -922,6 +922,7 @@ class Panel:
         self.events: queue.Queue = queue.Queue()
         self.cfg = core.read_config() or dict(core.DEFAULTS)
         self.history: list[dict] = []          # newest first: {code, sender, subject, account, ts}
+        self.recent_codes = core.RecentCodes()  # tells a resent code apart from a duplicate copy
         self.workers: dict[str, dict] = {}     # email -> {"token", "stop"}
         self.token_email: dict[int, str] = {}  # which account a running watcher belongs to
         self.account_status: dict[str, tuple[str, str]] = {}
@@ -1625,13 +1626,14 @@ class Panel:
         if code and (self.running or not self.accounts):  # Pause pauses the phone too
             self.phone_last_text = time.time()
             kind = "WhatsApp message" if source == "whatsapp" else "Text message"
-            self._on_code(code, sender or kind, kind, account=self.phone_device or "your phone")
+            self._on_code(code, sender or kind, kind, account=self.phone_device or "your phone",
+                          source=f"phone:{source}")
         self._render_phone()
 
-    def _on_code(self, code, sender, subject, account=""):
+    def _on_code(self, code, sender, subject, account="", source=None):
+        if not self.recent_codes.is_new(code, source or account):
+            return  # another copy of a code already shown (e.g. one email reaching two linked inboxes)
         now = time.time()
-        if any(e["code"] == code and now - e["ts"] < 120 for e in self.history):
-            return  # the same email reached two linked inboxes
         entry = {"code": code, "sender": sender, "subject": subject, "account": account, "ts": now}
         self.history.insert(0, entry)
         del self.history[50:]

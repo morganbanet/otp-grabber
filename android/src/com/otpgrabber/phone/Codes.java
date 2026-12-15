@@ -35,10 +35,14 @@ final class Codes {
     static int volume(Context c) { return Forwarder.prefs(c).getInt("volume", 100); }
     static boolean emailCodes(Context c) { return Forwarder.prefs(c).getBoolean("email_codes", true); }
 
-    /** A code arrived (from this phone's texts, WhatsApp, or the PC's email). Safe from any thread. */
-    static void deliver(Context context, String code, String from, String detail) {
+    /**
+     * A code arrived (from this phone's texts, WhatsApp, an inbox, or the PC). Safe from any thread.
+     * source: where it came from ("sms", "whatsapp", "imap:you@example.com", "pc:..."); messageKey: an id for
+     * the message it came in, when there is one, so it is never shown twice.
+     */
+    static void deliver(Context context, String code, String from, String detail, String source, String messageKey) {
         final Context c = context.getApplicationContext();
-        if (code == null || code.isEmpty() || !firstTime(c, code)) return;
+        if (code == null || code.isEmpty() || !isNew(c, code, source, messageKey)) return;
         Forwarder.prefs(c).edit().putString("last_code", code).putString("last_from", from)
                 .putString("last_detail", detail).putLong("last_time", System.currentTimeMillis()).apply();
         MAIN.post(() -> {
@@ -52,29 +56,15 @@ final class Codes {
     }
 
     /**
-     * The same code often arrives more than once (a text, then the PC repeating it, or the inbox being
-     * re-checked after the app restarts); handle it once. Saved, so restarts and updates don't repeat a code.
+     * The same code often arrives more than once (a text, then the PC answering with it, or the inbox being
+     * re-checked after the app restarts); handle it once. But a site sending the same code again is a new
+     * message, and is shown again. See Recent. Saved, so restarts and updates don't repeat a code.
      */
-    private static synchronized boolean firstTime(Context c, String code) {
-        long now = System.currentTimeMillis();
-        StringBuilder keep = new StringBuilder();
-        boolean seenBefore = false;
-        for (String entry : Forwarder.prefs(c).getString("recent_codes", "").split(",")) {
-            int colon = entry.lastIndexOf(':');
-            if (colon <= 0) continue;
-            long when;
-            try {
-                when = Long.parseLong(entry.substring(colon + 1));
-            } catch (NumberFormatException e) {
-                continue;
-            }
-            if (now - when > 10 * 60 * 1000 || when > now) continue;  // forget after 10 minutes
-            if (entry.substring(0, colon).equals(code)) seenBefore = true;
-            keep.append(entry).append(',');
-        }
-        if (!seenBefore) keep.append(code).append(':').append(now);
-        Forwarder.prefs(c).edit().putString("recent_codes", keep.toString()).commit();
-        return !seenBefore;
+    private static synchronized boolean isNew(Context c, String code, String source, String messageKey) {
+        Recent.Result r = Recent.record(Forwarder.prefs(c).getString("recent_codes_v2", ""), code, source,
+                messageKey, System.currentTimeMillis());
+        Forwarder.prefs(c).edit().putString("recent_codes_v2", r.memory).remove("recent_codes").commit();
+        return r.isNew;
     }
 
     static boolean copyToClipboard(Context c, String code) {

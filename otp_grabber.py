@@ -343,6 +343,39 @@ def check_message(conn, uid: int, max_age: float) -> tuple[str, str, str] | None
     return code, describe_sender(msg), str(msg.get("Subject", "") or "")
 
 
+class RecentCodes:
+    """Decides whether a code that just turned up is a new one, or another copy of one already shown.
+
+    Codes are remembered per source (an inbox, the phone's texts, ...). Each source reports each message
+    once, so the same code from the same source a while later is a real repeat: the site sent the code
+    again, and it is shown again. Copies are told apart two ways:
+      * the same source repeating itself within a few seconds (a retried upload), and
+      * a source catching up with another that already had it (one email reaching two linked inboxes,
+        or a site sending the same code by email and by text).
+    """
+
+    ECHO_SECONDS = 10
+    MEMORY_SECONDS = 10 * 60
+
+    def __init__(self):
+        self.items: list[tuple[float, str, str]] = []  # (time, code, source)
+        self.lock = threading.Lock()
+
+    def is_new(self, code: str, source: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self.lock:
+            self.items = [i for i in self.items if 0 <= now - i[0] < self.MEMORY_SECONDS]
+            same = [(t, s) for t, c, s in self.items if c == code]
+            if any(s == source and now - t < self.ECHO_SECONDS for t, s in same):
+                return False
+            counts: dict[str, int] = {}
+            for _, s in same:
+                counts[s] = counts.get(s, 0) + 1
+            mine = counts.pop(source, 0)
+            self.items.append((now, code, source))
+            return max(counts.values(), default=0) <= mine
+
+
 def _console_on_code(cfg: dict) -> OnCode:
     def on_code(code: str, sender: str, subject: str) -> None:
         copied = copy_to_clipboard(code)
@@ -367,7 +400,6 @@ def watch(cfg: dict, password: str, on_code: OnCode | None = None,
 
     last_uid: int | None = None
     validity: int | None = None
-    last_code: str | None = None
     backoff = 2
 
     try:
@@ -400,8 +432,7 @@ def watch(cfg: dict, password: str, on_code: OnCode | None = None,
                         except Exception:
                             found = None
                         last_uid = uid
-                        if found and found[0] != last_code:
-                            last_code = found[0]
+                        if found:  # each message once (by UID), even if a site resends the same code
                             on_code(*found)
                     max_age = cfg["max_age_minutes"] * 60
                     if wait(cfg["poll_seconds"]):

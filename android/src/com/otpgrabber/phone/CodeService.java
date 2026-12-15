@@ -132,11 +132,11 @@ public class CodeService extends Service {
 
     private final ImapWatcher.Listener listener = new ImapWatcher.Listener() {
         @Override
-        public void onCode(String account, String code, String sender, String subject) {
+        public void onCode(String account, String code, String sender, String subject, String messageKey) {
             PowerManager.WakeLock lock = ((PowerManager) getSystemService(POWER_SERVICE))
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "otpgrabber:email");
             lock.acquire(10_000);
-            Codes.deliver(CodeService.this, code, sender, account);
+            Codes.deliver(CodeService.this, code, sender, account, "imap:" + account, messageKey);
         }
 
         @Override
@@ -204,7 +204,8 @@ public class CodeService extends Service {
                         JSONObject e = events.getJSONObject(i);
                         String account = e.optString("account", "");
                         String detail = account.isEmpty() ? e.optString("detail", "") : account;
-                        Codes.deliver(this, e.optString("code"), e.optString("from", "Your PC"), detail);
+                        Codes.deliver(this, e.optString("code"), e.optString("from", "Your PC"), detail,
+                                "pc:" + detail, "pc:" + e.optLong("id"));
                     }
                 } finally {
                     if (lock.isHeld()) lock.release();

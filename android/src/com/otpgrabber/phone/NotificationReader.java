@@ -61,7 +61,7 @@ public class NotificationReader extends NotificationListenerService {
         final Context app = getApplicationContext();
         final String sender = from == null || from.isEmpty() ? "WhatsApp" : from;
         String code = Extract.findCode(text);
-        if (code != null) Codes.deliver(app, code, sender, "WhatsApp");  // works without the PC
+        if (code != null) Codes.deliver(app, code, sender, "WhatsApp", "whatsapp", null);  // works without the PC
         final String url = Forwarder.url(app);
         if (url.isEmpty()) {
             if (code != null) Forwarder.log(app, "WhatsApp code from " + sender);

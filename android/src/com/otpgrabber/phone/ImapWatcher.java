@@ -29,7 +29,7 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public final class ImapWatcher implements Runnable {
     public interface Listener {
-        void onCode(String account, String code, String sender, String subject);
+        void onCode(String account, String code, String sender, String subject, String messageKey);
 
         /** kind: connecting, watching, retrying or error. */
         void onStatus(String account, String kind, String message);
@@ -189,7 +189,9 @@ public final class ImapWatcher implements Runnable {
                 status("watching", "Watching (skipped an email it couldn't read)");
                 return;
             }
-            if (code != null && listener != null) listener.onCode(email, code, msg.from, msg.subject);
+            if (code != null && listener != null) {
+                listener.onCode(email, code, msg.from, msg.subject, email + ":" + uidValidity + ":" + uid);
+            }
             return;
         }
     }
