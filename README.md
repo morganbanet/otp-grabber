@@ -16,12 +16,13 @@ or linked to the PC.
 - Reads mail over IMAP in **read-only** mode: it never marks anything as read, moves or deletes mail.
 - Only looks at emails from the last 10 minutes that read like login/verification emails,
   so newsletters and promo codes are ignored.
-- App passwords are stored in Windows Credential Manager (on the phone: encrypted with a key in the
-  phone's secure hardware), never in a file.
+- App passwords are stored in Windows Credential Manager (on Linux: your keyring; on the phone: encrypted
+  with a key in the phone's secure hardware), never in a file.
 - Everything runs on your own devices. There is no server or account; the phone and PC talk directly
   over your Wi-Fi.
 
-Windows 10/11 for the PC app (plus Python 3.11+ if you build it yourself); Android 8+ for the phone app.
+Windows 10/11 or Ubuntu Linux for the PC app (plus Python 3.11+ if you build it yourself on Windows);
+Android 8+ for the phone app.
 
 ## Download
 
@@ -49,6 +50,31 @@ This builds `dist\OTP Grabber\OTP Grabber.exe` (a normal windowed app, no consol
 **OTP Grabber** to the Start Menu and opens it. Add `-Desktop` for a Desktop shortcut too.
 Run it again after changing the code to rebuild. It also builds the Android phone app
 (`assets\otp-grabber-phone.apk`) if the Android SDK and a JDK are installed; see below.
+
+## Linux (Ubuntu)
+
+```bash
+git clone https://github.com/morganbanet/otp-grabber.git
+cd otp-grabber
+./install.sh
+```
+
+The same app, made for Ubuntu (tested on 24.04, on GNOME with Wayland or X11). `install.sh` installs
+the few system packages it needs with `apt` (sudo asks for your password), sets the app up in
+`~/.local/share/otp-grabber` with its own Python environment, adds **OTP Grabber** to your app menu and
+opens it. You can delete the cloned folder afterwards. Run it again to update, and `./install.sh --uninstall`
+to remove it.
+
+Differences from Windows:
+
+- The icon sits in the top bar (Ubuntu shows it by default; on plain GNOME, install the
+  *AppIndicator and KStatusNotifierItem Support* extension). Click it for the menu.
+- App passwords go into your keyring (GNOME Keyring; see them in **Passwords and Keys**).
+- **Start at login** replaces Start with Windows.
+- The popup, sound, clipboard and phone pairing work the same. If you've turned on a firewall
+  (`ufw`), allow the phone port: `sudo ufw allow 8765/tcp`.
+- The phone app is included: `install.sh` builds it if the Android SDK is installed, and otherwise
+  downloads it from the latest release, so you can still install it from the pairing page.
 
 ## First run
 
@@ -171,7 +197,7 @@ Everything email-related also works without the panel:
 - `python otp_grabber.py check message.eml`: test detection on a saved email
 - `python otp_grabber.py forget [email]`: unlink one inbox (or all) and delete the saved passwords
 
-Settings are in `%APPDATA%\OTP Grabber\config.json`. A few are only set there: `poll_seconds`
+Settings are in `%APPDATA%\OTP Grabber\config.json` (Linux: `~/.config/OTP Grabber/config.json`). A few are only set there: `poll_seconds`
 (how often to check, default 3), `max_age_minutes` (ignore older mail, default 10), each account's
 `folder` (default `INBOX`; for Gmail you can use `[Gmail]/All Mail` if filters skip the inbox), and
 `phone_port` (default 8765).
@@ -185,6 +211,9 @@ Settings are in `%APPDATA%\OTP Grabber\config.json`. A few are only set there: `
    if you built it, this project's `dist` folder and the Start Menu shortcut
    (`Win+R` → `%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
 4. Uninstall OTP Grabber from the phone if you installed it.
+
+On Linux, run `./install.sh --uninstall`, then delete `~/.config/OTP Grabber` and the `otp-grabber`
+entries in **Passwords and Keys** if you want those gone too.
 
 ## Tests
 

@@ -30,7 +30,10 @@ from extract import find_code_in_message
 
 APP = "otp-grabber"
 APP_NAME = "OTP Grabber"
-DATA_DIR = Path(os.environ.get("APPDATA") or Path.home()) / APP_NAME
+if sys.platform == "win32":
+    DATA_DIR = Path(os.environ.get("APPDATA") or Path.home()) / APP_NAME
+else:  # Linux: ~/.config/OTP Grabber
+    DATA_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / APP_NAME
 CONFIG_PATH = DATA_DIR / "config.json"
 OLD_CONFIG_PATH = Path(__file__).resolve().with_name("config.json")  # used by earlier versions
 PASSWORD_ENV = "OTP_GRABBER_PASSWORD"
@@ -116,13 +119,20 @@ def copy_to_clipboard(text: str) -> bool:
         return True
     except Exception:
         pass
+    import shutil
+    import subprocess
     if sys.platform == "win32":
-        import subprocess
+        commands = [["clip"]]
+    else:  # Linux: Wayland, then X11 clipboard tools
+        commands = [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]]
+    for command in commands:
+        if not shutil.which(command[0]):
+            continue
         try:
-            subprocess.run(["clip"], input=text.encode("ascii", "ignore"), check=True)
+            subprocess.run(command, input=text.encode("ascii", "ignore"), check=True, timeout=5)
             return True
         except Exception:
-            return False
+            continue
     return False
 
 
@@ -139,6 +149,14 @@ def notify(title: str, message: str) -> None:
         try:
             import winsound
             winsound.MessageBeep()
+        except Exception:
+            pass
+        return
+    import shutil
+    import subprocess
+    if shutil.which("notify-send"):  # Linux desktops
+        try:
+            subprocess.run(["notify-send", "--app-name", APP_NAME, title, message], timeout=5)
         except Exception:
             pass
 
@@ -235,8 +253,9 @@ def test_and_save(address: str, host: str, port: int, folder: str, password: str
     except Exception:
         pass
     if not save_password(address, password):
-        raise RuntimeError(f"Connected, but the password could not be saved in Windows Credential "
-                           f"Manager. Set the {PASSWORD_ENV} environment variable instead.")
+        store = "Windows Credential Manager" if sys.platform == "win32" else "your keyring (GNOME Keyring or KWallet)"
+        raise RuntimeError(f"Connected, but the password could not be saved in {store}. "
+                           f"Set the {PASSWORD_ENV} environment variable instead.")
 
     cfg = read_config() or dict(DEFAULTS)
     old = {address.lower(), (replace or "").lower()}

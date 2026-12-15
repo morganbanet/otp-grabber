@@ -91,8 +91,10 @@ use_theme("default")
 STATUS_TEXT = {"watching": "Watching", "connecting": "Connecting…", "retrying": "Reconnecting…",
                "stopped": "Paused", "error": "Needs attention"}
 
-UI_FONT = "Segoe UI"
-CODE_FONTS = ("Cascadia Mono", "Consolas", "Courier New")
+UI_FONTS = ("Segoe UI", "Ubuntu", "Cantarell", "Noto Sans", "DejaVu Sans")
+UI_FONT = UI_FONTS[0]  # replaced in main() by the first one this computer has
+CODE_FONTS = ("Cascadia Mono", "Consolas", "Ubuntu Mono", "DejaVu Sans Mono", "Courier New")
+STARTUP_LABEL = "Start with Windows" if sys.platform == "win32" else "Start at login"
 
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 CORNER_NAMES = {"top-left": "Top left", "top-right": "Top right",
@@ -168,16 +170,24 @@ SHOW_EVENT_NAME = "Local\\OTPGrabber.Show"
 
 
 def launch_command() -> str:
-    """The command Windows runs at sign-in: the .exe, or pythonw + this script."""
+    """The command run at sign-in: the .exe, or pythonw (python on Linux) + this script."""
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}" --minimized'
-    pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    return f'"{pythonw}" "{os.path.abspath(__file__)}" --minimized'
+    python = sys.executable
+    if sys.platform == "win32":
+        python = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return f'"{python}" "{os.path.abspath(__file__)}" --minimized'
+
+
+def _autostart_file() -> str:
+    """Linux: the desktop's list of apps to start at login (freedesktop.org autostart)."""
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(config, "autostart", "otp-grabber.desktop")
 
 
 def startup_enabled() -> bool:
     if sys.platform != "win32":
-        return False
+        return os.path.exists(_autostart_file())
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
@@ -189,6 +199,14 @@ def startup_enabled() -> bool:
 
 def set_startup(enabled: bool) -> None:
     if sys.platform != "win32":
+        path = _autostart_file()
+        if enabled:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=OTP Grabber\n"
+                        f"Exec={launch_command()}\nIcon=otp-grabber\nX-GNOME-Autostart-enabled=true\n")
+        elif os.path.exists(path):
+            os.remove(path)
         return
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
@@ -218,11 +236,35 @@ def _kernel32():
 
 
 _instance_mutex = None
+_instance_socket = None
+
+
+def _instance_address() -> str:
+    """Linux: a private local socket name (abstract, so it vanishes with the app)."""
+    return f"\0otp-grabber-{os.getuid()}"
 
 
 def claim_single_instance() -> bool:
     """True if we're the only copy. Otherwise ask the running copy to show itself."""
-    global _instance_mutex
+    global _instance_mutex, _instance_socket
+    if sys.platform.startswith("linux"):
+        import socket
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(_instance_address())
+        except OSError:  # taken: another copy is running
+            server.close()
+            try:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                    client.settimeout(2)
+                    client.connect(_instance_address())
+                    client.sendall(b"show")
+                return False
+            except OSError:
+                return True  # couldn't reach it; run anyway
+        server.listen(4)
+        _instance_socket = server
+        return True
     if sys.platform != "win32":
         return True
     k32 = _kernel32()
@@ -238,6 +280,18 @@ def claim_single_instance() -> bool:
 
 def listen_for_show_requests(callback) -> None:
     """Call `callback` whenever another launch of the app asks us to show the window."""
+    if _instance_socket is not None:
+        def accept_loop():
+            while True:
+                try:
+                    conn, _ = _instance_socket.accept()
+                except OSError:
+                    return
+                conn.close()
+                callback()
+
+        threading.Thread(target=accept_loop, daemon=True).start()
+        return
     if sys.platform != "win32":
         return
     k32 = _kernel32()
@@ -297,6 +351,21 @@ def dark_title_bar(window: tk.Misc) -> None:
     except Exception:
         pass
     set_window_corners(window)
+
+
+def linux_work_area() -> tuple[int, int, int, int] | None:
+    """Linux (X11/XWayland): the screen area not covered by panels, from the desktop's _NET_WORKAREA."""
+    import shutil
+    import subprocess
+    if not shutil.which("xprop"):
+        return None
+    try:
+        out = subprocess.run(["xprop", "-root", "-notype", "_NET_WORKAREA"], capture_output=True, text=True,
+                             timeout=2).stdout
+        x, y, w, h = (int(n) for n in out.split("=", 1)[1].replace(",", " ").split()[:4])
+        return x, y, x + w, y + h
+    except Exception:
+        return None
 
 
 # --------------------------------------------------------------- helpers ---
@@ -703,13 +772,23 @@ class CornerPicker(tk.Canvas):
 # ----------------------------------------------------------------- sound ---
 
 class Sound:
-    """Plays an MP3 through Windows' built-in MCI player (no extra libraries)."""
+    """Plays the sound: through Windows' built-in MCI player, or on Linux through PipeWire/PulseAudio."""
 
     ALIAS = "otpgrabbersound"
+    LINUX_PLAYERS = ("pw-play", "paplay", "ffplay", "aplay")
 
     def __init__(self, path: str):
         self.ready = False
-        if sys.platform != "win32" or not os.path.exists(path):
+        if not os.path.exists(path):
+            return
+        if sys.platform != "win32":
+            import shutil
+            self.path, self.percent = path, 100
+            players = [p for p in self.LINUX_PLAYERS if shutil.which(p)]
+            if path.lower().endswith(".mp3"):
+                players = [p for p in players if p != "aplay"]  # aplay only plays WAV
+            self.player = players[0] if players else None
+            self.ready = self.player is not None
             return
         try:
             from ctypes import wintypes
@@ -723,14 +802,39 @@ class Sound:
     def _mci(self, command: str) -> int:
         return self.winmm.mciSendStringW(command, None, 0, None)
 
+    def _linux_command(self) -> list[str]:
+        v = max(0, min(100, self.percent))
+        return {
+            "pw-play": ["pw-play", f"--volume={v / 100:.2f}", self.path],
+            "paplay": ["paplay", f"--volume={round(65536 * v / 100)}", self.path],
+            "ffplay": ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-volume", str(v), self.path],
+            "aplay": ["aplay", "-q", self.path],
+        }[self.player]
+
     def play(self) -> bool:
+        if sys.platform != "win32":
+            if not self.ready or self.percent <= 0:
+                return self.ready
+            import subprocess
+            try:
+                subprocess.Popen(self._linux_command(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+                return True
+            except OSError:
+                return False
         return self.ready and self._mci(f"play {self.ALIAS} from 0") == 0
 
     def set_volume(self, percent: int) -> bool:
+        if sys.platform != "win32":
+            self.percent = int(percent)
+            return self.ready
         level = max(0, min(1000, int(percent) * 10))  # MCI volume runs 0-1000
         return self.ready and self._mci(f"setaudio {self.ALIAS} volume to {level}") == 0
 
     def close(self) -> None:
+        if sys.platform != "win32":
+            self.ready = False
+            return
         if self.ready:
             self._mci(f"close {self.ALIAS}")
             self.ready = False
@@ -825,6 +929,10 @@ class Toast:
             rect = wintypes.RECT()
             if self.u32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):  # SPI_GETWORKAREA
                 return rect.left, rect.top, rect.right, rect.bottom
+        if sys.platform.startswith("linux"):
+            area = linux_work_area()
+            if area:
+                return area
         return 0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight()
 
     def _bring_to_front(self):
@@ -971,6 +1079,9 @@ class Panel:
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.bind_all("<MouseWheel>", self._on_wheel)
+        if sys.platform != "win32":  # X11 sends the wheel as buttons 4 (up) and 5 (down)
+            self.root.bind_all("<Button-4>", lambda e: self._on_wheel(e, 120))
+            self.root.bind_all("<Button-5>", lambda e: self._on_wheel(e, -120))
         self.root.after(150, self._drain_events)
         self.root.after(1000, self._tick)
         self.root.attributes("-topmost", self.on_top.get())
@@ -1188,7 +1299,7 @@ class Panel:
         toggle(box, "Keep window on top", self.on_top, self._apply_on_top,
                "Stay above other windows while it's open")
         divider(box)
-        toggle(box, "Start with Windows", self.startup_var, self._startup_toggled,
+        toggle(box, STARTUP_LABEL, self.startup_var, self._startup_toggled,
                "Open quietly in the tray when you sign in")
 
         # Appearance
@@ -1261,8 +1372,11 @@ class Panel:
         elif self.phone_seen:
             text, color = f"Paired with {self.phone_device or 'your phone'}  ·  no codes yet", ACCENT
         else:
-            text, color = (f"Waiting for your phone on {ip}:{port}. If Windows asks about network "
-                           "access for OTP Grabber, click Allow."), AMBER
+            if sys.platform == "win32":
+                hint = "If Windows asks about network access for OTP Grabber, click Allow."
+            else:
+                hint = f"If a firewall is on, allow port {port} (sudo ufw allow {port}/tcp)."
+            text, color = f"Waiting for your phone on {ip}:{port}. {hint}", AMBER
         self.phone_status.config(text=text, fg=color)
 
     def _make_qr(self, url: str):
@@ -1732,14 +1846,14 @@ class Panel:
             self.root.after_cancel(self._flash_job)
         self._flash_job = self.root.after(2500, lambda: self.flash_label.config(text=""))
 
-    def _on_wheel(self, event):
+    def _on_wheel(self, event, delta=None):
         try:
             widget = self.root.winfo_containing(event.x_root, event.y_root)
         except (tk.TclError, KeyError):
             return
         area = self.pages["settings"]
         if self.current_page == "settings" and area.contains(widget):
-            area.scroll(event.delta)
+            area.scroll(delta if delta is not None else event.delta)
 
     # ---- actions ----
 
@@ -1816,7 +1930,7 @@ class Panel:
             pystray.MenuItem("Show panel", post("show"), default=True),
             pystray.MenuItem("Copy latest code", post("copy"), enabled=lambda item: bool(self.history)),
             pystray.MenuItem(lambda item: "Pause" if self.running else "Start", post("toggle")),
-            pystray.MenuItem("Start with Windows", post("startup"), checked=lambda item: startup_enabled()),
+            pystray.MenuItem(STARTUP_LABEL, post("startup"), checked=lambda item: startup_enabled()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", post("quit")),
         )
@@ -1885,7 +1999,7 @@ class AccountDialog:
 
         self.startup = tk.BooleanVar(value=startup_enabled() or self.first_account)
         if self.first_account:
-            Toggle(body, "Start with Windows", self.startup,
+            Toggle(body, STARTUP_LABEL, self.startup,
                    hint="Open quietly in the tray when you sign in").pack(fill="x", pady=(14, 0))
 
         self.result = tk.Label(body, text="", bg=BG, fg=MUTED, font=(UI_FONT, 9), justify="left",
@@ -2026,7 +2140,9 @@ def main():
             except Exception:
                 pass
 
-    root = tk.Tk()
+    root = tk.Tk(className="otp-grabber")  # Linux desktops match this to otp-grabber.desktop
+    global UI_FONT
+    UI_FONT = pick_font(root, UI_FONTS)
     Panel(root, start_minimized="--minimized" in sys.argv)
     root.mainloop()
 
