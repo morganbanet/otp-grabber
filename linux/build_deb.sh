@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="$(sed -n 's/^VERSION_CODE, VERSION_NAME = [0-9]*, "\(.*\)"$/\1/p' "$ROOT/android/build_apk.py")"
+VERSION="$(tr -d '\r' < "$ROOT/android/build_apk.py" | sed -n 's/^VERSION_CODE, VERSION_NAME = [0-9]*, "\(.*\)"$/\1/p')"
 [[ -n "$VERSION" ]] || { echo "build_deb: couldn't read the version from android/build_apk.py" >&2; exit 1; }
 OUT="$ROOT/dist/otp-grabber_${VERSION}_all.deb"
 command -v dpkg-deb >/dev/null || { echo "build_deb: needs dpkg-deb (run this on Ubuntu/Debian)" >&2; exit 1; }
