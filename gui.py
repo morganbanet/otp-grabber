@@ -181,6 +181,9 @@ def launch_command() -> str:
     """The command run at sign-in: the .exe, or pythonw (python on Linux) + this script."""
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}" --minimized'
+    launcher = os.environ.get("OTP_GRABBER_LAUNCHER")  # set by the Linux package's otp-grabber command
+    if launcher and os.path.exists(launcher):
+        return f'"{launcher}" --minimized'
     python = sys.executable
     if sys.platform == "win32":
         python = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")

@@ -26,12 +26,15 @@ Android 8+ for the phone app.
 
 ## Download
 
-Get both apps from the [latest release](https://github.com/morganbanet/otp-grabber/releases/latest):
+Get the apps from the [latest release](https://github.com/morganbanet/otp-grabber/releases/latest):
 
 - **OTP-Grabber-Windows-*.zip**: unzip it anywhere you like to keep it, for example your Documents
   folder, and run `OTP Grabber.exe` inside. No Python needed. The app isn't code-signed, so Windows
   SmartScreen may warn you the first time: click **More info → Run anyway**. Turn on **Start with
   Windows** in its settings to have it open quietly in the tray when you sign in.
+- **otp-grabber_*_all.deb**: the Linux app, for Ubuntu 24.04 and newer. Install it with
+  `sudo apt install ./otp-grabber_*_all.deb` in the folder you downloaded it to (see
+  [Linux](#linux-ubuntu)).
 - **OTP-Grabber-Android-*.apk**: open it on your phone to install it, allowing your browser or files
   app to install apps if Android asks. You can also skip this download and install it from the PC
   app instead (see [Codes from your phone's texts](#codes-from-your-phones-texts-android)).
@@ -53,17 +56,22 @@ Run it again after changing the code to rebuild. It also builds the Android phon
 
 ## Linux (Ubuntu)
 
+The same app, made for Ubuntu 24.04 and newer (tested on 24.04, GNOME on Wayland or X11).
+Download `otp-grabber_*_all.deb` from the [latest release](https://github.com/morganbanet/otp-grabber/releases/latest)
+and install it:
+
 ```bash
-git clone https://github.com/morganbanet/otp-grabber.git
-cd otp-grabber
-./install.sh
+sudo apt install ./otp-grabber_2.3_all.deb
 ```
 
-The same app, made for Ubuntu (tested on 24.04, on GNOME with Wayland or X11). `install.sh` installs
-the few system packages it needs with `apt` (sudo asks for your password), sets the app up in
-`~/.local/share/otp-grabber` with its own Python environment, adds **OTP Grabber** to your app menu and
-opens it. You can delete the cloned folder afterwards. Run it again to update, and `./install.sh --uninstall`
-to remove it.
+`apt` pulls in what it needs from Ubuntu (Tk, Pillow, keyring, the top-bar icon library and a clipboard
+tool). Then open **OTP Grabber** from your app menu, or run `otp-grabber`. To update, install the newer
+`.deb` the same way; to remove it, `sudo apt remove otp-grabber`.
+
+**Build it yourself:** `linux/build_deb.sh` builds the `.deb` into `dist/` (it includes the phone app if
+`assets/otp-grabber-phone.apk` exists). Or skip the package: `./install.sh` in a clone installs the app
+for just your user in `~/.local/share/otp-grabber`, with its own Python environment (`./install.sh
+--uninstall` removes it).
 
 Differences from Windows:
 
@@ -73,8 +81,7 @@ Differences from Windows:
 - **Start at login** replaces Start with Windows.
 - The popup, sound, clipboard and phone pairing work the same. If you've turned on a firewall
   (`ufw`), allow the phone port: `sudo ufw allow 8765/tcp`.
-- The phone app is included: `install.sh` builds it if the Android SDK is installed, and otherwise
-  downloads it from the latest release, so you can still install it from the pairing page.
+- The phone app is included, so you can install it on your phone from the pairing page as usual.
 
 ## First run
 
@@ -212,7 +219,7 @@ Settings are in `%APPDATA%\OTP Grabber\config.json` (Linux: `~/.config/OTP Grabb
    (`Win+R` → `%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
 4. Uninstall OTP Grabber from the phone if you installed it.
 
-On Linux, run `./install.sh --uninstall`, then delete `~/.config/OTP Grabber` and the `otp-grabber`
+On Linux, run `sudo apt remove otp-grabber` (or `./install.sh --uninstall` if you used that), then delete `~/.config/OTP Grabber` and the `otp-grabber`
 entries in **Passwords and Keys** if you want those gone too.
 
 ## Tests
