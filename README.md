@@ -21,9 +21,23 @@ or linked to the PC.
 - Everything runs on your own devices. There is no server or account; the phone and PC talk directly
   over your Wi-Fi.
 
-Windows 10/11 and Python 3.11+ for the PC app; Android 8+ for the phone app.
+Windows 10/11 for the PC app (plus Python 3.11+ if you build it yourself); Android 8+ for the phone app.
 
-## Install
+## Download
+
+Get both apps from the [latest release](https://github.com/morganbanet/otp-grabber/releases/latest):
+
+- **OTP-Grabber-Windows-*.zip**: unzip it anywhere you like to keep it, for example your Documents
+  folder, and run `OTP Grabber.exe` inside. No Python needed. The app isn't code-signed, so Windows
+  SmartScreen may warn you the first time: click **More info → Run anyway**. Turn on **Start with
+  Windows** in its settings to have it open quietly in the tray when you sign in.
+- **OTP-Grabber-Android-*.apk**: open it on your phone to install it, allowing your browser or files
+  app to install apps if Android asks. You can also skip this download and install it from the PC
+  app instead (see [Codes from your phone's texts](#codes-from-your-phones-texts-android)).
+
+The downloads play the built-in chime. To use your own sound, build it yourself (below).
+
+## Build it yourself
 
 ```powershell
 git clone https://github.com/morganbanet/otp-grabber.git
@@ -35,6 +49,8 @@ This builds `dist\OTP Grabber\OTP Grabber.exe` (a normal windowed app, no consol
 **OTP Grabber** to the Start Menu and opens it. Add `-Desktop` for a Desktop shortcut too.
 Run it again after changing the code to rebuild. It also builds the Android phone app
 (`assets\otp-grabber-phone.apk`) if the Android SDK and a JDK are installed; see below.
+
+## First run
 
 The app opens a "Connect your email" form the first time. It fills in the IMAP server from
 your address and links to the page where you create an **app password**
@@ -163,9 +179,11 @@ Settings are in `%APPDATA%\OTP Grabber\config.json`. A few are only set there: `
 ## Uninstall
 
 1. Right-click the tray icon, untick **Start with Windows**, then **Quit**.
-2. Run `python otp_grabber.py forget` to remove the saved passwords.
-3. Delete the Start Menu shortcut (`Win+R` → `%APPDATA%\Microsoft\Windows\Start Menu\Programs`),
-   the `%APPDATA%\OTP Grabber` folder, and this project's `dist` folder.
+2. Remove the saved passwords: run `python otp_grabber.py forget`, or open **Credential Manager →
+   Windows Credentials** and remove the entries that mention `otp-grabber`.
+3. Delete the `%APPDATA%\OTP Grabber` folder, then the app itself: the folder you unzipped it to, or
+   if you built it, this project's `dist` folder and the Start Menu shortcut
+   (`Win+R` → `%APPDATA%\Microsoft\Windows\Start Menu\Programs`).
 4. Uninstall OTP Grabber from the phone if you installed it.
 
 ## Tests
