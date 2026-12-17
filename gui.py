@@ -1702,7 +1702,8 @@ class Panel:
                        on_status=lambda kind, msg: put(("status", token, (kind, msg))),
                        stop=stop_event)
         except core.LoginFailed:
-            put(("status", token, ("error", "Login failed. Check the app password (Edit).")))
+            put(("status", token, ("error", "Login failed: the app password was turned down. "
+                                            "Make a new one, then Edit.")))
             put(("halted", token, None))
         except Exception as exc:
             message = f"Stopped: {exc}"
@@ -1740,11 +1741,26 @@ class Panel:
                     self.workers.pop(email, None)
                     self.token_email.pop(token, None)
                     changed = True
+                    self._warn_inbox_stopped(email)
         except queue.Empty:
             pass
         if changed:
             self._status_changed()
         self.root.after(150, self._drain_events)
+
+    def _warn_inbox_stopped(self, email: str):
+        """An inbox stopped being watched by itself (a rejected password, ...): say so, loudly enough to see.
+
+        The window may be hidden in the tray, where the status line alone goes unnoticed until a code is missed.
+        """
+        state = self.account_status.get(email)
+        if not state or state[0] != "error":
+            return
+        message = state[1]
+        detail = message if len(self.accounts) == 1 else f"{email}: {message}"
+        self.toast.show("Stopped checking email", None, detail, duration_ms=20000)
+        threading.Thread(target=core.notify, args=(f"OTP Grabber stopped checking {email}", message),
+                         daemon=True).start()
 
     def _on_phone_text(self, code, sender, text, source="sms"):
         self.phone_seen = time.time()

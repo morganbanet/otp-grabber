@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     private LinearLayout smsHelp, latestCard;
     private TextView latestCode, latestMeta;
     private View popupControls, soundControls;
-    private LinearLayout notifyWarning, accountsBox;
+    private LinearLayout notifyWarning, accountsBox, whatsappHidden, whatsappOff;
     private final BroadcastReceiver newCode = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -308,6 +308,9 @@ public class MainActivity extends Activity {
         whatsappState.setText(whatsapp ? "\u2713 On" : "Off");
         whatsappState.setTextColor(whatsapp ? ACCENT : MUTED);
         whatsappButton.setText(whatsapp ? "Turn off" : "Turn on");
+        whatsappHidden.setVisibility(whatsapp && !NotificationReader.canSeeCodes(this) ? View.VISIBLE : View.GONE);
+        whatsappOff.setVisibility(whatsapp && NotificationReader.whatsappWithNotificationsOff(this) != null
+                ? View.VISIBLE : View.GONE);
 
         if (paired && urlField.getText().length() == 0) urlField.setText(url);
         testButton.setEnabled(paired);
@@ -453,6 +456,37 @@ public class MainActivity extends Activity {
         s4.addView(whatsappState);
         whatsappButton = button("Turn on", false, v -> openNotificationAccess());
         s4.addView(whatsappButton, spaced());
+        whatsappHidden = column();
+        whatsappHidden.setPadding(0, dp(10), 0, 0);
+        whatsappHidden.addView(text("Android hides codes in notifications from apps like this one, so WhatsApp codes "
+                + "can't be read yet. To allow it, connect this phone to a PC with USB debugging and run:", 13, AMBER,
+                false));
+        TextView command = text(NotificationReader.ALLOW_COMMAND, 12, FG, false);
+        command.setTypeface(android.graphics.Typeface.MONOSPACE);
+        command.setTextIsSelectable(true);
+        command.setPadding(0, dp(6), 0, 0);
+        whatsappHidden.addView(command);
+        whatsappHidden.addView(button("Copy command", false, v -> {
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
+                    android.content.ClipData.newPlainText("adb command", NotificationReader.ALLOW_COMMAND));
+            toast("Copied");
+        }), spaced());
+        s4.addView(whatsappHidden);
+        whatsappOff = column();
+        whatsappOff.setPadding(0, dp(10), 0, 0);
+        whatsappOff.addView(text("WhatsApp's notifications are turned off on this phone, so there's nothing for "
+                + "OTP Grabber to read. Turn them on to get WhatsApp codes; you can set them to Silent if you "
+                + "don't want alerts.", 13, AMBER, false));
+        whatsappOff.addView(button("WhatsApp notification settings", false, v -> {
+            String pkg = NotificationReader.whatsappWithNotificationsOff(this);
+            try {
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, pkg == null ? "com.whatsapp" : pkg));
+            } catch (Exception e) {
+                toast("Open Settings \u2192 Apps \u2192 WhatsApp \u2192 Notifications");
+            }
+        }), spaced());
+        s4.addView(whatsappOff);
 
         // On this phone
         LinearLayout box = section(page, "ON THIS PHONE");

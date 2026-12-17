@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.otpgrabber.phone"
-    android:versionCode="8"
-    android:versionName="2.3">
+    android:versionCode="9"
+    android:versionName="2.4">
 
     <!-- Read incoming texts as they arrive (not your stored messages). -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
@@ -16,6 +16,15 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android 15+ hides verification codes in other apps' notifications (WhatsApp's too) from apps like
+         this one. Only system apps get this automatically; you can allow it with adb (see the README). -->
+    <uses-permission android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS" />
+
+    <!-- To check whether WhatsApp is allowed to show notifications (its codes arrive that way). -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
 
     <application
         android:label="OTP Grabber"

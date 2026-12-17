@@ -27,7 +27,7 @@ OUT = PROJECT / "assets" / "otp-grabber-phone.apk"
 KEY_DIR = Path(os.environ.get("APPDATA", Path.home())) / "OTP Grabber" / "android"
 TEST = False
 MIN_SDK, TARGET_SDK = 26, 36
-VERSION_CODE, VERSION_NAME = 8, "2.3"
+VERSION_CODE, VERSION_NAME = 9, "2.4"
 
 ACCENT = "#3ddc97"
 DARK = "#14161b"

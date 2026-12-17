@@ -174,6 +174,18 @@ Other apps' notifications are ignored, and WhatsApp chats that don't look like c
 (whatever the "only send texts that look like codes" switch says). WhatsApp has to be allowed to show
 notifications, and a chat you've muted won't produce any.
 
+**Android 15 and newer hide codes in notifications** from apps that read notifications, unless you allow
+it. Without this, WhatsApp codes don't arrive; step 4 in the phone app warns you when it's needed. To allow it, connect the
+phone to your PC with USB or wireless debugging and run:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell cmd appops set com.otpgrabber.phone RECEIVE_SENSITIVE_NOTIFICATIONS allow
+```
+
+This lets OTP Grabber see codes in any app's notifications (it only reads WhatsApp's). Run the same command
+with `default` instead of `allow` to undo it; uninstalling the app undoes it too. If codes still don't arrive,
+restart the phone.
+
 The phone app only looks at new texts as they arrive, and by default only passes on ones that look like
 verification codes. They go straight to your PC over your Wi-Fi with a secret key; nothing goes through
 the internet (except the phone's own connection to your mail server, when you've added an inbox). **New key** in Settings unpairs the phone. If your PC's local address changes, scan the QR

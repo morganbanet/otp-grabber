@@ -45,6 +45,51 @@ public class NotificationReader extends NotificationListenerService {
         return list != null && list.contains(me.flattenToString());
     }
 
+    /** The command that lets this app see codes in notifications on Android 15+ (run from a PC with adb). */
+    static final String ALLOW_COMMAND =
+            "adb shell cmd appops set com.otpgrabber.phone RECEIVE_SENSITIVE_NOTIFICATIONS allow";
+
+    /**
+     * False on Android 15+ when Android hides codes in notifications from this app ("Sensitive notification
+     * content hidden"): WhatsApp codes can't be read until it's allowed with ALLOW_COMMAND.
+     */
+    static boolean canSeeCodes(Context c) {
+        if (Build.VERSION.SDK_INT < 35) return true;
+        if (c.checkSelfPermission("android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
+        try {
+            android.app.AppOpsManager ops = c.getSystemService(android.app.AppOpsManager.class);
+            return ops.unsafeCheckOpNoThrow("android:receive_sensitive_notifications",
+                    android.os.Process.myUid(), c.getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (RuntimeException unknownOp) {
+            return true;  // this Android version doesn't have the protection
+        }
+    }
+
+    /**
+     * An installed WhatsApp (or WhatsApp Business) that isn't allowed to show notifications, or null.
+     * Its codes then never reach this app: there's no notification to read.
+     */
+    static String whatsappWithNotificationsOff(Context c) {
+        if (Build.VERSION.SDK_INT < 33) return null;  // older Android: notifications are on unless blocked by hand
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (String pkg : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) {
+            try {
+                pm.getPackageInfo(pkg, 0);
+            } catch (android.content.pm.PackageManager.NameNotFoundException notInstalled) {
+                continue;
+            }
+            if (pm.checkPermission("android.permission.POST_NOTIFICATIONS", pkg)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return pkg;
+        }
+        return null;
+    }
+
+    /** Android's stand-in text when it hides a notification's content from this app. */
+    static boolean looksHidden(String text) {
+        return text != null && text.toLowerCase(java.util.Locale.ROOT).contains("sensitive notification content");
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || !WATCHED.contains(sbn.getPackageName())) return;
@@ -55,6 +100,13 @@ public class NotificationReader extends NotificationListenerService {
         String[] newest = newestMessage(extras);
         String from = newest[0], text = newest[1];
         if (TEST_BUILD) Log.i(TAG, "notification from " + sbn.getPackageName() + ": [" + from + "] " + text);
+        if (looksHidden(text)) {
+            if (remember("hidden\n" + from)) {
+                Forwarder.log(getApplicationContext(), "Android hid a WhatsApp code from " + (from.isEmpty() ? "a chat"
+                        : from) + " (see step 4)");
+            }
+            return;
+        }
         if (text == null || text.isEmpty() || !Forwarder.looksLikeCode(text)) return;
         if (!remember(from + "\n" + text)) return;
 
